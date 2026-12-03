@@ -408,8 +408,8 @@
 
         /* 文字卡內嵌圖片框：裁切顯示一張圖 */
         .word-image-box {
-            width: clamp(120px, 28vmin, 300px);
-            height: clamp(90px, 20vmin, 210px);
+            width: clamp(180px, 42vmin, 450px);
+            height: clamp(135px, 30vmin, 315px);
             border-radius: 18px;
             overflow: hidden;
             background: #fff;
@@ -1213,8 +1213,13 @@
                 hint.style.display = 'none';
                 return;
             }
-            hint.style.display = '';
-            hint.textContent = examMode ? getExamMask(currentIndex, word) : word;
+            // 提示詞區域：練習模式隱藏（單詞已自動填好）；考試模式顯示遮蓋提示作為題目
+            if (examMode) {
+                hint.style.display = '';
+                hint.textContent = getExamMask(currentIndex, word);
+            } else {
+                hint.style.display = 'none';
+            }
             // 練習模式已自動填好，不需要字母磚
             if (!examMode) {
                 bank.style.display = 'none';
