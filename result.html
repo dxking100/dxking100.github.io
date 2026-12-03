@@ -612,7 +612,7 @@
             <div class="exam-panel">
                 <div id="examTitle" class="exam-title">📝 考試結果</div>
                 <div id="examScore" class="exam-score">0 分</div>
-                <div class="exam-note">每個單詞最多 5 次錯誤：錯滿 5 次自動顯示答案並跳下一題、扣 5 分；未錯滿不扣分</div>
+                <div class="exam-note">部分字母已提前放入框中，點其餘字母磚完成單詞；每個單詞最多 5 次錯誤：錯滿 5 次自動顯示答案並跳下一題、扣 5 分；未錯滿不扣分</div>
                 <div id="examDetail" class="exam-detail"></div>
                 <div class="exam-btns">
                     <button id="examRetry" class="control-btn">🔄 再考一次</button>
@@ -1162,23 +1162,27 @@
         function buildLetters(container, word) {
             container.innerHTML = '';
             container.classList.remove('success-flash');
-            // 英文：考試模式為空單詞框（點字母磚拼字）；練習模式自動填好正確字母
+            // 英文：練習模式自動填好正確字母；考試模式把揭示字母提前放入框中，其餘留空槽
             if (!isChinese && /^[a-zA-Z\s]+$/.test(word)) {
+                const maskChars = examMode ? getExamMask(currentIndex, word) : null;
+                let i = 0;
                 for (const ch of word) {
                     if (ch === ' ') {
                         container.appendChild(document.createTextNode(' '));
+                        i++;
                         continue;
                     }
                     const span = document.createElement('span');
                     span.dataset.answer = ch.toLowerCase();
-                    if (examMode) {
+                    if (examMode && maskChars[i] === '_') {
                         span.className = 'letter-span slot';
                     } else {
-                        // 練習模式：自動填好（已鎖定樣式），點擊可聽字母音
+                        // 練習自動填好／考試提前放入的揭示字母（已鎖定樣式），點擊可聽字母音
                         span.className = 'letter-span slot lit';
                         span.textContent = ch;
                     }
                     container.appendChild(span);
+                    i++;
                 }
                 return;
             }
@@ -1209,13 +1213,8 @@
                 hint.style.display = 'none';
                 return;
             }
-            // 提示詞區域：練習模式隱藏（單詞已自動填好）；考試模式顯示遮蓋提示作為題目
-            if (examMode) {
-                hint.style.display = '';
-                hint.textContent = getExamMask(currentIndex, word);
-            } else {
-                hint.style.display = 'none';
-            }
+            // 提示詞區域已取消：練習/考試皆隱藏（考試改為揭示字母提前入框作線索）
+            hint.style.display = 'none';
             // 練習模式已自動填好，不需要字母磚
             if (!examMode) {
                 bank.style.display = 'none';
@@ -1223,10 +1222,12 @@
             }
             bank.style.display = '';
 
+            // 考試模式：磚區只給未揭示（遮蓋）的字母，揭示的已提前在框中
+            const mask = getExamMask(currentIndex, word);
             const letters = [];
-            for (const ch of word) {
-                if (ch !== ' ') letters.push(ch);
-            }
+            Array.from(word).forEach(function(ch, i) {
+                if (ch !== ' ' && mask[i] === '_') letters.push(ch);
+            });
             // 打亂字母順序
             for (let i = letters.length - 1; i > 0; i--) {
                 const j = Math.floor(Math.random() * (i + 1));
@@ -1339,15 +1340,14 @@
         // ===== 考試模式：遮蓋提示詞、記錄錯誤、結束評分與煙花 =====
         function getExamMask(index, word) {
             if (!examMasks[index]) {
-                // 遮蓋規則：顯示 1 個、遮蓋 2 個循環（如 apple → a _ _ l _），空格保留為詞間隔
+                // 遮蓋規則：顯示 1 個、遮蓋 2 個循環（如 apple → a _ _ l _），返回與單詞等長的字元陣列
                 const chars = Array.from(word);
                 let li = -1;
-                const masked = chars.map(function(c) {
+                examMasks[index] = chars.map(function(c) {
                     if (!/[a-zA-Z]/.test(c)) return c;
                     li++;
                     return li % 3 === 0 ? c : '_';
                 });
-                examMasks[index] = masked.join(' ');
             }
             return examMasks[index];
         }
