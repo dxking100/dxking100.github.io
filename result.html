@@ -1166,7 +1166,7 @@
         function buildLetters(container, word) {
             container.innerHTML = '';
             container.classList.remove('success-flash');
-            // 英文：空單詞框（空格槽），字母由下方磚區拖入組成
+            // 英文：考試模式為空單詞框（點字母磚拼字）；練習模式自動填好正確字母
             if (!isChinese && /^[a-zA-Z\s]+$/.test(word)) {
                 for (const ch of word) {
                     if (ch === ' ') {
@@ -1174,8 +1174,14 @@
                         continue;
                     }
                     const span = document.createElement('span');
-                    span.className = 'letter-span slot';
                     span.dataset.answer = ch.toLowerCase();
+                    if (examMode) {
+                        span.className = 'letter-span slot';
+                    } else {
+                        // 練習模式：自動填好（已鎖定樣式），點擊可聽字母音
+                        span.className = 'letter-span slot lit';
+                        span.textContent = ch;
+                    }
                     container.appendChild(span);
                 }
                 return;
@@ -1209,6 +1215,11 @@
             }
             hint.style.display = '';
             hint.textContent = examMode ? getExamMask(currentIndex, word) : word;
+            // 練習模式已自動填好，不需要字母磚
+            if (!examMode) {
+                bank.style.display = 'none';
+                return;
+            }
             bank.style.display = '';
 
             const letters = [];
@@ -1293,8 +1304,11 @@
         document.getElementById('content').addEventListener('click', function(e) {
             const span = e.target.closest('.letter-span');
             if (!span) return;
-            // 英文點擊模式：放置由點字母磚完成（自動進第一個空槽），點空槽不動作
-            if (!isChinese) return;
+            // 英文：練習模式點已填好的字母可聽字母音；考試模式放置由點字母磚完成
+            if (!isChinese) {
+                if (!examMode && span.classList.contains('lit')) speakLetterSound(span.textContent);
+                return;
+            }
             if (span.classList.contains('lit')) return; // 已點亮的字不再反應
 
             // 只允許點「下一個未點亮」的字母（由左至右順序）
