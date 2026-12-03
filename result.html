@@ -663,7 +663,7 @@
             <div class="exam-panel">
                 <div id="examTitle" class="exam-title">📝 考試結果</div>
                 <div id="examScore" class="exam-score">0 分</div>
-                <div class="exam-note">部分字母已提前放入框中，拖動其餘字母磚完成單詞（或輕點選中再點空槽）；每個單詞最多 3 次錯誤：錯滿 3 次自動顯示答案並跳下一題、扣 5 分；未錯滿不扣分</div>
+                <div class="exam-note">部分字母已提前放入框中，拖動其餘字母磚完成單詞（或輕點選中再點空槽）；每個單詞最多 3 次錯誤：錯滿 3 次自動顯示答案並跳下一題；每錯一次扣 1 分</div>
                 <div id="examDetail" class="exam-detail"></div>
                 <div id="lotterySection" class="lottery-section" hidden>
                     <div class="lottery-title">🎁 90 分以上，獲得一次抽獎機會！</div>
@@ -1501,15 +1501,16 @@
         function showExamResult() {
             const overlay = document.getElementById('examResult');
             if (!overlay.hidden) return;
-            let failed = 0;
+            let totalErrors = 0;
             const lines = [];
             for (let i = 0; i < items.length; i++) {
                 const e = examErrors[i] || 0;
-                if (e >= EXAM_MAX_ERRORS) failed++;
-                const tag = e === 0 ? '✅ 0 次錯誤' : (e >= EXAM_MAX_ERRORS ? '❌ ' + e + ' 次錯誤（扣 5 分）' : '⚠️ ' + e + ' 次錯誤（不扣分）');
+                totalErrors += e;
+                const tag = e === 0 ? '✅ 0 次錯誤' : ((e >= EXAM_MAX_ERRORS ? '❌ ' : '⚠️ ') + e + ' 次錯誤（扣 ' + e + ' 分）');
                 lines.push('<div>' + (i + 1) + '. ' + items[i] + '　' + tag + '</div>');
             }
-            const score = Math.max(0, 100 - failed * 5);
+            // 計分：每錯一次扣 1 分
+            const score = Math.max(0, 100 - totalErrors);
             document.getElementById('examScore').textContent = score + ' 分';
             document.getElementById('examTitle').textContent = score === 100 ? '🎆 滿分！太棒了！' : '📝 考試結果';
             document.getElementById('examDetail').innerHTML = lines.join('');
