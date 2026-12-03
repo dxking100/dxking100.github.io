@@ -666,7 +666,7 @@
                 <div class="exam-note">部分字母已提前放入框中，拖動其餘字母磚完成單詞（或輕點選中再點空槽）；每個單詞最多 3 次錯誤：錯滿 3 次自動顯示答案並跳下一題；每錯一次扣 1 分</div>
                 <div id="examDetail" class="exam-detail"></div>
                 <div id="lotterySection" class="lottery-section" hidden>
-                    <div class="lottery-title">🎁 90 分以上，獲得一次抽獎機會！</div>
+                    <div class="lottery-title">🎁 95 分以上，獲得一次抽獎機會！</div>
                     <div id="lotteryPrize" class="lottery-prize">❓</div>
                     <button id="lotteryBtn" class="lottery-btn">🎁 抽獎</button>
                 </div>
@@ -1548,7 +1548,7 @@
         function resetLottery(score) {
             lotteryDrawn = false;
             if (lotteryTimer) { clearInterval(lotteryTimer); lotteryTimer = null; }
-            document.getElementById('lotterySection').hidden = !(score >= 90);
+            document.getElementById('lotterySection').hidden = !(score >= 95);
             const prize = document.getElementById('lotteryPrize');
             prize.textContent = '❓';
             prize.classList.remove('spinning');
