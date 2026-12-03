@@ -321,6 +321,11 @@
             flex-wrap: wrap;
         }
 
+        /* 考試模式：錯滿次數後揭示的字母（粉紅，區別於自己拼對的藍） */
+        .letter-span.revealed {
+            color: #ff6b81;
+        }
+
         /* 打亂字母磚區域 */
         .bank-area {
             display: flex;
@@ -602,7 +607,7 @@
             <div class="exam-panel">
                 <div id="examTitle" class="exam-title">📝 考試結果</div>
                 <div id="examScore" class="exam-score">0 分</div>
-                <div class="exam-note">每次移動錯誤扣 5 分</div>
+                <div class="exam-note">每個單詞最多 5 次錯誤：錯滿 5 次自動顯示答案並跳下一題、扣 5 分；未錯滿不扣分</div>
                 <div id="examDetail" class="exam-detail"></div>
                 <div class="exam-btns">
                     <button id="examRetry" class="control-btn">🔄 再考一次</button>
@@ -1093,6 +1098,8 @@
         let examMode = false;     // 考試模式：遮蓋部分提示詞＋記錄錯誤＋結束評分
         let examErrors = {};      // 每個單詞的移動錯誤次數 { index: count }
         let examMasks = {};       // 當次考試每個單詞的遮蓋提示詞快取
+        let examLocked = false;   // 當前單詞已錯滿上限：鎖定放置並準備強行轉換
+        const EXAM_MAX_ERRORS = 5; // 考試模式：每個單詞錯誤上限，錯滿強行轉換並扣分
 
         // 中文詞表不適用考試模式
         if (isChinese) {
@@ -1112,6 +1119,7 @@
         function updateContent() {
             const currentItem = items[currentIndex];
             const contentDiv = document.getElementById('content');
+            examLocked = false;
             
             // 觸發重新渲染動畫
             contentDiv.style.animation = 'none';
@@ -1281,6 +1289,7 @@
 
         // 放入字母磚：對 → 鎖定並讀字母音；錯 → 搖晃紅框提示
         function attemptPlace(tile, slot) {
+            if (examLocked) return; // 錯滿鎖定/強行轉換期間不接受放置
             if (tile.dataset.letter === slot.dataset.answer) {
                 slot.textContent = tile.textContent;
                 slot.classList.add('lit');
@@ -1376,6 +1385,29 @@
         function recordExamError() {
             examErrors[currentIndex] = (examErrors[currentIndex] || 0) + 1;
             updateExamBadge();
+            if (examErrors[currentIndex] >= EXAM_MAX_ERRORS) forceAdvanceAfterErrors();
+        }
+
+        // 錯滿 5 次：揭示正確答案（粉紅）後強行轉下一詞；最後一詞直接出結果
+        function forceAdvanceAfterErrors() {
+            if (examLocked) return;
+            examLocked = true;
+            document.querySelectorAll('#content .letter-span.slot').forEach(function(slot) {
+                if (!slot.classList.contains('lit')) {
+                    slot.textContent = slot.dataset.answer;
+                    slot.classList.add('lit', 'revealed');
+                }
+            });
+            speakCurrentWord();
+            setTimeout(function() {
+                examLocked = false;
+                if (currentIndex < items.length - 1) {
+                    currentIndex++;
+                    updateContent();
+                } else {
+                    showExamResult();
+                }
+            }, 1800);
         }
 
         function updateExamBadge() {
@@ -1383,20 +1415,21 @@
             const englishWord = !isChinese && /^[a-zA-Z\s]+$/.test(items[currentIndex] || '');
             if (!examMode || !englishWord) { badge.hidden = true; return; }
             badge.hidden = false;
-            badge.textContent = '❌ ' + (examErrors[currentIndex] || 0);
+            badge.textContent = '❌ ' + (examErrors[currentIndex] || 0) + '/' + EXAM_MAX_ERRORS;
         }
 
         function showExamResult() {
             const overlay = document.getElementById('examResult');
             if (!overlay.hidden) return;
-            let totalErr = 0;
+            let failed = 0;
             const lines = [];
             for (let i = 0; i < items.length; i++) {
                 const e = examErrors[i] || 0;
-                totalErr += e;
-                lines.push('<div>' + (i + 1) + '. ' + items[i] + '　' + (e === 0 ? '✅ 0 次錯誤' : '❌ ' + e + ' 次錯誤') + '</div>');
+                if (e >= EXAM_MAX_ERRORS) failed++;
+                const tag = e === 0 ? '✅ 0 次錯誤' : (e >= EXAM_MAX_ERRORS ? '❌ ' + e + ' 次錯誤（扣 5 分）' : '⚠️ ' + e + ' 次錯誤（不扣分）');
+                lines.push('<div>' + (i + 1) + '. ' + items[i] + '　' + tag + '</div>');
             }
-            const score = Math.max(0, 100 - totalErr * 5);
+            const score = Math.max(0, 100 - failed * 5);
             document.getElementById('examScore').textContent = score + ' 分';
             document.getElementById('examTitle').textContent = score === 100 ? '🎆 滿分！太棒了！' : '📝 考試結果';
             document.getElementById('examDetail').innerHTML = lines.join('');
@@ -1622,6 +1655,7 @@
         });
 
         document.getElementById('prev').addEventListener('click', function() {
+            if (examLocked) return; // 強行轉換期間忽略
             if (currentIndex > 0) {
                 currentIndex--;
                 updateContent();
@@ -1630,6 +1664,7 @@
         });
 
         document.getElementById('next').addEventListener('click', function() {
+            if (examLocked) return; // 強行轉換期間忽略
             // 必須全部字母高亮後才能進入下一個
             if (!allLettersLit()) {
                 denyNext();
