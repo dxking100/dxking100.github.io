@@ -430,7 +430,9 @@
             width: 1200px;
             height: calc(100% + 150px);
             border: none;
-            transform: translateY(-150px);
+            /* 內容再放大一點：scale 1.25；偏移同步乘 1.25（-150px→-188px）維持隱藏搜尋頁頂欄 */
+            transform-origin: top left;
+            transform: translateY(-188px) scale(1.25);
             pointer-events: none;
         }
 
