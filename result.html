@@ -79,10 +79,17 @@
             transition: all 0.3s;
             min-width: clamp(45px, 7vmin, 60px);
             box-shadow: 0 5px 15px rgba(168, 230, 207, 0.4);
+        }
+
+        /* 左上角固定按鈕組：返回＋考試 */
+        .top-left-btns {
             position: fixed;
             top: clamp(10px, 2vmin, 18px);
             left: clamp(10px, 2vmin, 18px);
             z-index: 50;
+            display: flex;
+            align-items: center;
+            gap: clamp(8px, 1.6vmin, 12px);
         }
 
         .back-btn:hover {
@@ -550,9 +557,12 @@
 
     <div class="container">
         <!-- 返回按鈕（左上角固定） -->
-        <button id="back" class="back-btn">
-            ⬅️
-        </button>
+        <div class="top-left-btns">
+            <button id="back" class="back-btn">
+                ⬅️
+            </button>
+            <button id="examMode" class="control-btn" title="考試模式：遮蓋部分提示詞、記錄錯誤、結束評分">📝</button>
+        </div>
         <!-- 中部卡片區域 -->
         <main>
             <div class="cards-container">
@@ -597,7 +607,6 @@
                 <button id="next" class="control-btn">
                     ⏭️
                 </button>
-                <button id="examMode" class="control-btn" title="考試模式：遮蓋部分提示詞、記錄錯誤、結束評分">📝</button>
             </div>
         </footer>
 
@@ -1219,7 +1228,7 @@
             tile.className = 'bank-tile';
             tile.textContent = ch;
             tile.dataset.letter = ch.toLowerCase();
-            attachTileDrag(tile);
+            attachTileTap(tile);
             return tile;
         }
 
@@ -1228,62 +1237,13 @@
             selectedTile = null;
         }
 
-        // iPad 觸控拖拽：Pointer Events + 跟隨手指的 ghost 副本；輕點則選中
-        function attachTileDrag(tile) {
-            tile.addEventListener('pointerdown', function(e) {
-                e.preventDefault();
-                const rect = tile.getBoundingClientRect();
-                const ghost = tile.cloneNode(true);
-                ghost.classList.add('ghost');
-                ghost.classList.remove('selected');
-                ghost.style.width = rect.width + 'px';
-                ghost.style.height = rect.height + 'px';
-                ghost.style.left = rect.left + 'px';
-                ghost.style.top = rect.top + 'px';
-                document.body.appendChild(ghost);
-                dragState = { tile: tile, ghost: ghost, ox: rect.left, oy: rect.top, sx: e.clientX, sy: e.clientY, moved: false };
-                tile.classList.add('dragging');
-                try { tile.setPointerCapture(e.pointerId); } catch (err) {}
-            });
-            tile.addEventListener('pointermove', function(e) {
-                if (!dragState || dragState.tile !== tile) return;
-                const dx = e.clientX - dragState.sx;
-                const dy = e.clientY - dragState.sy;
-                if (Math.abs(dx) > 6 || Math.abs(dy) > 6) dragState.moved = true;
-                dragState.ghost.style.left = (dragState.ox + dx) + 'px';
-                dragState.ghost.style.top = (dragState.oy + dy) + 'px';
-            });
+        // 點擊放置：輕點字母磚 → 自動放入第一個空槽（對＝鎖定朗讀，錯＝搖晃記錯誤）
+        function attachTileTap(tile) {
             tile.addEventListener('pointerup', function(e) {
-                if (!dragState || dragState.tile !== tile) return;
-                const wasDrag = dragState.moved;
-                const ghost = dragState.ghost;
-                dragState = null;
-                tile.classList.remove('dragging');
-                if (ghost && ghost.parentNode) ghost.parentNode.removeChild(ghost);
-                if (wasDrag) {
-                    clearTileSelection();
-                    const el = document.elementFromPoint(e.clientX, e.clientY);
-                    const slot = el ? el.closest('.letter-span.slot') : null;
-                    if (slot && !slot.classList.contains('lit')) {
-                        attemptPlace(tile, slot);
-                    }
-                } else {
-                    // 輕點：選中／取消選中
-                    if (selectedTile === tile) {
-                        clearTileSelection();
-                    } else {
-                        clearTileSelection();
-                        selectedTile = tile;
-                        tile.classList.add('selected');
-                    }
-                }
-            });
-            tile.addEventListener('pointercancel', function() {
-                if (!dragState || dragState.tile !== tile) return;
-                const ghost = dragState.ghost;
-                dragState = null;
-                tile.classList.remove('dragging');
-                if (ghost && ghost.parentNode) ghost.parentNode.removeChild(ghost);
+                e.preventDefault();
+                if (examLocked) return;
+                const slot = document.querySelector('#content .letter-span.slot:not(.lit)');
+                if (slot) attemptPlace(tile, slot);
             });
         }
 
@@ -1333,13 +1293,8 @@
         document.getElementById('content').addEventListener('click', function(e) {
             const span = e.target.closest('.letter-span');
             if (!span) return;
-            // 英文拖拽模式：點空格槽放入已選中的字母磚
-            if (!isChinese) {
-                if (span.classList.contains('slot') && !span.classList.contains('lit') && selectedTile) {
-                    attemptPlace(selectedTile, span);
-                }
-                return;
-            }
+            // 英文點擊模式：放置由點字母磚完成（自動進第一個空槽），點空槽不動作
+            if (!isChinese) return;
             if (span.classList.contains('lit')) return; // 已點亮的字不再反應
 
             // 只允許點「下一個未點亮」的字母（由左至右順序）
