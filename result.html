@@ -423,11 +423,17 @@
             display: none;
         }
 
-        #wordImage {
-            width: 100%;
-            height: 100%;
-            object-fit: contain;
-            background: #fff;
+        #imageFrame {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 1200px;
+            height: calc(100% + 150px);
+            border: none;
+            /* 內容再放大一點：scale 1.25；偏移同步乘 1.25（-150px→-188px）維持隱藏搜尋頁頂欄 */
+            transform-origin: top left;
+            transform: translateY(-188px) scale(1.25);
+            pointer-events: none;
         }
 
         .control-btn {
@@ -566,9 +572,9 @@
                 <div class="card text-card">
                     <div id="examBadge" class="exam-badge" hidden>❌ 0</div>
                     <div class="word-display">
-                        <!-- 圖片框：只顯示一張圖（Commons API 第一筆結果） -->
+                        <!-- 圖片框：顯示一張圖 -->
                         <div class="word-image-box">
-                            <img id="wordImage" alt="">
+                            <iframe id="imageFrame" src="" title="圖片搜索"></iframe>
                         </div>
                         <!-- 提示單詞 -->
                         <div id="hintWord" class="hint-word"></div>
@@ -1578,34 +1584,11 @@
         }
 
         // 更新圖片搜索 iframe
-        // 圖片只顯示一張：Wikimedia Commons API（支援 CORS origin=*）搜尋第一筆結果的縮圖
-        async function updateImageSearch(word) {
-            const img = document.getElementById('wordImage');
-            img.removeAttribute('src');
-            img.style.display = 'none';
-            const queries = [word + ' cartoon', word];
-            for (const q of queries) {
-                const apiUrl = 'https://commons.wikimedia.org/w/api.php?action=query&generator=search'
-                    + '&gsrsearch=' + encodeURIComponent(q)
-                    + '&gsrnamespace=6&gsrlimit=1&prop=imageinfo&iiprop=url&iiurlwidth=800&format=json&origin=*';
-                try {
-                    const res = await fetch(apiUrl);
-                    const data = await res.json();
-                    const pages = data && data.query && data.query.pages;
-                    if (pages) {
-                        const page = Object.values(pages)[0];
-                        const info = page && page.imageinfo && page.imageinfo[0];
-                        const src = info && (info.thumburl || info.url);
-                        if (src) {
-                            img.onload = function() { img.style.display = 'block'; };
-                            img.onerror = function() { img.style.display = 'none'; };
-                            img.src = src;
-                            return;
-                        }
-                    }
-                } catch (e) { /* 換下一個查詢詞重試 */ }
-            }
-            img.style.display = 'none';
+        function updateImageSearch(word) {
+            const imageFrame = document.getElementById('imageFrame');
+            const searchUrl = `https://www.bing.com/images/search?q=${encodeURIComponent(word)}+Cartoon+Png&form=IRTRRL&first=1`;
+            imageFrame.src = searchUrl;
+            // iframe 已通過 CSS transform: translateY(-150px) 實現向下偏移 150px
         }
 
         // 自適應兑底：單詞（含圖片框）超出文字卡可用高度時，逐步縮小字級
