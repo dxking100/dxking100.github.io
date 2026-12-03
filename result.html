@@ -328,6 +328,51 @@
             flex-wrap: wrap;
         }
 
+        /* 抽獎區：≥90 分一次抽獎 */
+        .lottery-section {
+            margin: 6px auto 14px;
+            padding: clamp(10px, 2.5vmin, 16px);
+            border-radius: 20px;
+            background: linear-gradient(135deg, #fff7d6 0%, #ffe9f0 100%);
+            border: 3px dashed #ffb347;
+        }
+
+        .lottery-title {
+            font-size: clamp(1rem, 3vmin, 1.3rem);
+            font-weight: bold;
+            color: #d2691e;
+            margin-bottom: 8px;
+        }
+
+        .lottery-prize {
+            font-size: clamp(1.2rem, 4.2vmin, 1.9rem);
+            font-weight: bold;
+            color: #e2557b;
+            min-height: 1.6em;
+            margin-bottom: 10px;
+        }
+
+        .lottery-prize.spinning { animation: lotteryPulse 0.18s infinite alternate; }
+
+        @keyframes lotteryPulse {
+            from { transform: scale(1); }
+            to { transform: scale(1.08); }
+        }
+
+        .lottery-btn {
+            background: linear-gradient(135deg, #ffd700 0%, #ff9a3c 100%);
+            border: 4px solid #fff;
+            border-radius: 25px;
+            padding: clamp(8px, 2vmin, 14px) clamp(18px, 4vmin, 30px);
+            font-size: clamp(1rem, 3.2vmin, 1.4rem);
+            font-weight: bold;
+            color: #7a4a00;
+            cursor: pointer;
+            box-shadow: 0 6px 18px rgba(255, 154, 60, 0.45);
+        }
+
+        .lottery-btn:disabled { opacity: 0.55; cursor: default; }
+
         /* 考試模式：錯滿次數後揭示的字母（粉紅，區別於自己拼對的藍） */
         .letter-span.revealed {
             color: #ff6b81;
@@ -620,6 +665,11 @@
                 <div id="examScore" class="exam-score">0 分</div>
                 <div class="exam-note">部分字母已提前放入框中，拖動其餘字母磚完成單詞（或輕點選中再點空槽）；每個單詞最多 3 次錯誤：錯滿 3 次自動顯示答案並跳下一題、扣 5 分；未錯滿不扣分</div>
                 <div id="examDetail" class="exam-detail"></div>
+                <div id="lotterySection" class="lottery-section" hidden>
+                    <div class="lottery-title">🎁 90 分以上，獲得一次抽獎機會！</div>
+                    <div id="lotteryPrize" class="lottery-prize">❓</div>
+                    <button id="lotteryBtn" class="lottery-btn">🎁 抽獎</button>
+                </div>
                 <div class="exam-btns">
                     <button id="examRetry" class="control-btn">🔄 再考一次</button>
                     <button id="examExit" class="control-btn">✏️ 返回練習</button>
@@ -1464,9 +1514,72 @@
             document.getElementById('examTitle').textContent = score === 100 ? '🎆 滿分！太棒了！' : '📝 考試結果';
             document.getElementById('examDetail').innerHTML = lines.join('');
             overlay.hidden = false;
+            resetLottery(score);
             if (score === 100) startFireworks(); else stopFireworks();
             speakText('Your score is ' + score, 0.9);
         }
+
+        // ===== 抽獎：≥90 分一次，10 個獎項轉盤動畫＋中文報獎 =====
+        const LOTTERY_PRIZES = [
+            { emoji: '🍦', text: '吃雪糕' },
+            { emoji: '🍔', text: '吃麥當勞' },
+            { emoji: '🏎️', text: '去玩四驅車' },
+            { emoji: '🤗', text: '媽媽抱一下' },
+            { emoji: '😘', text: '親一下' },
+            { emoji: '🧸', text: '多玩15分鐘玩具' },
+            { emoji: '📺', text: '選一個喜歡的卡通片看' },
+            { emoji: '🌳', text: '去公園玩滑梯和鞦韆' },
+            { emoji: '📖', text: '買一本喜歡的貼紙書' },
+            { emoji: '🌙', text: '睡前多聽一個故事' }
+        ];
+        let lotteryDrawn = false;
+        let lotteryTimer = null;
+
+        function speakChinese(text) {
+            const u = new SpeechSynthesisUtterance(text);
+            const v = pickVoice(ZH_PREF);
+            if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = 'zh-CN'; }
+            u.rate = 0.95;
+            u.pitch = 1.15;
+            speechSynthesis.speak(u);
+        }
+
+        function resetLottery(score) {
+            lotteryDrawn = false;
+            if (lotteryTimer) { clearInterval(lotteryTimer); lotteryTimer = null; }
+            document.getElementById('lotterySection').hidden = !(score >= 90);
+            const prize = document.getElementById('lotteryPrize');
+            prize.textContent = '❓';
+            prize.classList.remove('spinning');
+            const btn = document.getElementById('lotteryBtn');
+            btn.disabled = false;
+            btn.textContent = '🎁 抽獎';
+        }
+
+        document.getElementById('lotteryBtn').addEventListener('click', function() {
+            if (lotteryDrawn || lotteryTimer) return;
+            const prizeEl = document.getElementById('lotteryPrize');
+            const btn = document.getElementById('lotteryBtn');
+            btn.disabled = true;
+            prizeEl.classList.add('spinning');
+            let ticks = 0;
+            lotteryTimer = setInterval(function() {
+                ticks++;
+                const p = LOTTERY_PRIZES[Math.floor(Math.random() * LOTTERY_PRIZES.length)];
+                prizeEl.textContent = p.emoji + ' ' + p.text;
+                if (ticks >= 22) {
+                    clearInterval(lotteryTimer);
+                    lotteryTimer = null;
+                    const win = LOTTERY_PRIZES[Math.floor(Math.random() * LOTTERY_PRIZES.length)];
+                    prizeEl.classList.remove('spinning');
+                    prizeEl.textContent = '🎉 ' + win.emoji + ' ' + win.text + ' 🎉';
+                    btn.textContent = '✅ 已抽獎';
+                    lotteryDrawn = true;
+                    startFireworks();
+                    speakChinese('恭喜！你抽中了：' + win.text);
+                }
+            }, 90);
+        });
 
         function hideExamResult() {
             document.getElementById('examResult').hidden = true;
