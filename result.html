@@ -1153,6 +1153,16 @@
 
         let currentIndex = 0;
         let isIframeVisible = true; // iframe 顯示狀態 - 默認自動打開
+        const EN_PREF = ['en-US', 'en-GB', 'en-AU', 'en'];
+        const ZH_PREF = ['zh-CN', 'zh-TW', 'zh-HK', 'zh']; // 中文內容用普通話聲音，明確選聲避免回落到英文
+        let ttsVoices = [];
+        function refreshTTSVoices() {
+            ttsVoices = speechSynthesis.getVoices() || [];
+        }
+        refreshTTSVoices();
+        if (speechSynthesis.addEventListener) {
+            speechSynthesis.addEventListener('voiceschanged', refreshTTSVoices);
+        }
         let pronouncedWords = []; // 記錄已發音的單詞索引
         let selectedTile = null;  // 目前輕點選中的字母磚
         let dragState = null;     // 目前拖動狀態
@@ -1202,6 +1212,12 @@
             // 自適應：若單詞超出卡片高度則自動縮小字級
             fitContent();
             updateExamBadge();
+
+            // 一進來／切換單詞先讀音
+            speakText(currentItem, 0.9);
+            if (!pronouncedWords.includes(currentIndex)) {
+                pronouncedWords.push(currentIndex);
+            }
         }
 
         // 更新單字進度條（第幾個 / 共幾個）
@@ -1682,15 +1698,6 @@
         window.addEventListener('resize', function() { if (fw.running) fwResize(); });
 
         // ===== TTS 聲音選擇：英文內容用英文聲音，中文內容用普通話聲音 =====
-        let ttsVoices = [];
-        function refreshTTSVoices() {
-            ttsVoices = speechSynthesis.getVoices() || [];
-        }
-        refreshTTSVoices();
-        if (speechSynthesis.addEventListener) {
-            speechSynthesis.addEventListener('voiceschanged', refreshTTSVoices);
-        }
-
         function pickVoice(prefList) {
             for (const pref of prefList) {
                 const exact = ttsVoices.find(v => v.lang && v.lang.toLowerCase() === pref.toLowerCase());
@@ -1704,10 +1711,8 @@
             return null;
         }
 
-        const EN_PREF = ['en-US', 'en-GB', 'en-AU', 'en'];
-        const ZH_PREF = ['zh-CN', 'zh-TW', 'zh-HK', 'zh']; // 中文內容用普通話聲音，明確選聲避免回落到英文
-
         // 統一朗讀：依內容語言挑選聲音，避免回落到錯誤語言
+        let ttsEverStarted = false; // 是否有任何朗讀實際發聲（瀏覽器可能在首次互動前封鎖音效）
         function speakText(text, rate) {
             const utterance = new SpeechSynthesisUtterance(text);
             const voice = isChinese ? pickVoice(ZH_PREF) : pickVoice(EN_PREF);
@@ -1719,8 +1724,17 @@
             }
             utterance.rate = rate || 0.9;
             utterance.pitch = 1.1;
+            utterance.addEventListener('start', function() { ttsEverStarted = true; });
             speechSynthesis.speak(utterance);
+            return utterance;
         }
+
+        // 瀏覽器封鎖音效時的後備：第一次觸碰/點擊後補讀當前單詞
+        document.addEventListener('pointerdown', function() {
+            setTimeout(function() {
+                if (!ttsEverStarted && items.length) speakText(items[currentIndex], 0.9);
+            }, 120);
+        }, { once: true, capture: true });
 
         function speakLetterSound(ch) {
             // 直接朗讀字母名（S 讀作 "ess"，不是拼音 /sss/）；中文字則讀該字
