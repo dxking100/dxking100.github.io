@@ -373,6 +373,28 @@
 
         .lottery-btn:disabled { opacity: 0.55; cursor: default; }
 
+        /* 已通過類型禁考提示吐司 */
+        .exam-blocked-toast {
+            position: fixed;
+            top: 6vh;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 200;
+            background: linear-gradient(135deg, #ffd700 0%, #ff9a3c 100%);
+            color: #7a4a00;
+            font-weight: bold;
+            font-size: clamp(1rem, 3.2vmin, 1.4rem);
+            padding: clamp(10px, 2.5vmin, 18px) clamp(16px, 4vmin, 28px);
+            border-radius: 22px;
+            border: 4px solid #fff;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            animation: contentPop 0.4s ease;
+            max-width: 86vw;
+            text-align: center;
+        }
+
+        .exam-blocked-toast[hidden] { display: none; }
+
         /* 考試模式：錯滿次數後揭示的字母（粉紅，區別於自己拼對的藍） */
         .letter-span.revealed {
             color: #ff6b81;
@@ -676,6 +698,9 @@
                 </div>
             </div>
         </div>
+
+        <!-- 已通過類型同會話禁考提示 -->
+        <div id="examBlockedToast" class="exam-blocked-toast" hidden>🏆 這個類型本會話已考過 95 分以上，不能再考囉！換別的類型挑戰吧～</div>
     </div>
 
     <script>
@@ -1171,6 +1196,34 @@
         let examMasks = {};       // 當次考試每個單詞的遮蓋提示詞快取
         let examLocked = false;   // 當前單詞已錯滿上限：鎖定放置並準備強行轉換
         const EXAM_MAX_ERRORS = 3; // 考試模式：每個單詞錯誤上限，錯滿強行轉換並扣分
+        // 同會話考試通過記錄：考過 ≥95 分後，該類型（年級|語言|分類）本會話不可再考
+        const EXAM_PASSED_KEY = 'examPassedTypes';
+        function currentTypeKey() {
+            return (selectValue || '-') + '|' + (languageValue || '-') + '|' + categoryValue;
+        }
+        function getExamPassedTypes() {
+            try { return JSON.parse(sessionStorage.getItem(EXAM_PASSED_KEY) || '[]'); } catch (e) { return []; }
+        }
+        function isTypeExamPassed() {
+            return getExamPassedTypes().indexOf(currentTypeKey()) >= 0;
+        }
+        function markTypeExamPassed() {
+            const list = getExamPassedTypes();
+            const k = currentTypeKey();
+            if (list.indexOf(k) < 0) {
+                list.push(k);
+                try { sessionStorage.setItem(EXAM_PASSED_KEY, JSON.stringify(list)); } catch (e) {}
+            }
+        }
+        // 禁考提示：吐司 3.5 秒＋中文語音
+        let examBlockedTimer = null;
+        function showExamBlockedNotice() {
+            const t = document.getElementById('examBlockedToast');
+            t.hidden = false;
+            if (examBlockedTimer) clearTimeout(examBlockedTimer);
+            examBlockedTimer = setTimeout(function() { t.hidden = true; }, 3500);
+            speakChinese('這個類型已經考過九十五分以上了，不能再考。換一個類型挑戰吧！');
+        }
 
         // 中文詞表不適用考試模式
         if (isChinese) {
@@ -1179,9 +1232,13 @@
             eb0.title = '考試模式（僅英文單詞）';
         }
         // URL 直接進入考試模式（方便測試/分享）；須在首次渲染前生效
-        if (urlParams.get('exam') === '1' && !isChinese) {
+        if (urlParams.get('exam') === '1' && !isChinese && !isTypeExamPassed()) {
             examMode = true;
             document.getElementById('examMode').classList.add('exam-active');
+        }
+        // URL 直接進考試但該類型本會話已通過：提示禁考
+        if (urlParams.get('exam') === '1' && !isChinese && isTypeExamPassed()) {
+            setTimeout(showExamBlockedNotice, 600);
         }
 
         // 單詞按順序顯示，從第一個開始
@@ -1527,6 +1584,8 @@
             }
             // 計分：每錯一次扣 1 分
             const score = Math.max(0, 100 - totalErrors);
+            // ≥95 分：記錄該類型本會話已通過（之後不可再考同類型）
+            if (score >= 95) markTypeExamPassed();
             document.getElementById('examScore').textContent = score + ' 分';
             document.getElementById('examTitle').textContent = score === 100 ? '🎆 滿分！太棒了！' : '📝 考試結果';
             document.getElementById('examDetail').innerHTML = lines.join('');
@@ -1605,6 +1664,11 @@
 
         document.getElementById('examMode').addEventListener('click', function() {
             if (isChinese) return;
+            // 想開啟考試但該類型本會話已考過 ≥95：攔截並提示
+            if (!examMode && isTypeExamPassed()) {
+                showExamBlockedNotice();
+                return;
+            }
             examMode = !examMode;
             examErrors = {};
             examMasks = {};
@@ -1616,6 +1680,15 @@
         });
 
         document.getElementById('examRetry').addEventListener('click', function() {
+            // 本會話已考過 ≥95：不可再考同類型，退出考試模式並提示
+            if (isTypeExamPassed()) {
+                examMode = false;
+                document.getElementById('examMode').classList.remove('exam-active');
+                hideExamResult();
+                updateContent();
+                showExamBlockedNotice();
+                return;
+            }
             examErrors = {};
             examMasks = {};
             currentIndex = 0;
