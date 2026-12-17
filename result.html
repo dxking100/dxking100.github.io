@@ -1508,12 +1508,12 @@
                     if (!s.classList.contains('lit')) { firstEmpty = s; break; }
                 }
                 if (slot !== firstEmpty) {
+                    // 跳格放置：搖晃提示須從第一格填，但不計錯誤、不消耗字母磚
                     slot.classList.remove('wrong', 'deny-shake');
                     void slot.offsetWidth;
                     slot.classList.add('wrong', 'deny-shake');
                     clearTileSelection();
-                    recordExamError();
-                    playErrorSound();
+                    playClickSound();
                     return;
                 }
             }
