@@ -1497,26 +1497,9 @@
             });
         }
 
-        // 放入字母磚：對 → 鎖定並讀字母音；錯 → 搖晃紅框提示；考試模式須從第一個空槽依序填
+        // 放入字母磚：對 → 鎖定並讀字母音；錯 → 搖晃紅框提示
         function attemptPlace(tile, slot) {
             if (examLocked) return; // 錯滿鎖定/強行轉換期間不接受放置
-            if (examMode) {
-                // 考試模式：只允許填「第一個未填」的空槽，不能跳著隨便填
-                const slots = Array.prototype.slice.call(document.querySelectorAll('#content .letter-span.slot'));
-                let firstEmpty = null;
-                for (const s of slots) {
-                    if (!s.classList.contains('lit')) { firstEmpty = s; break; }
-                }
-                if (slot !== firstEmpty) {
-                    // 跳格放置：搖晃提示須從第一格填，但不計錯誤、不消耗字母磚
-                    slot.classList.remove('wrong', 'deny-shake');
-                    void slot.offsetWidth;
-                    slot.classList.add('wrong', 'deny-shake');
-                    clearTileSelection();
-                    playClickSound();
-                    return;
-                }
-            }
             if (tile.dataset.letter === slot.dataset.answer) {
                 slot.textContent = tile.textContent;
                 slot.classList.add('lit');
