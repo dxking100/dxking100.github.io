@@ -338,7 +338,7 @@
             flex-wrap: wrap;
         }
 
-        /* 抽獎區：≥90 分一次抽獎 */
+        /* 抽獎區：≥95 分一次抽獎 */
         .lottery-section {
             margin: 6px auto 14px;
             padding: clamp(10px, 2.5vmin, 16px);
@@ -699,7 +699,7 @@
                 <div class="exam-note">部分字母已提前放入框中，拖動其餘字母磚完成單詞（或輕點選中再點空槽）；每個單詞最多 3 次錯誤：錯滿 3 次自動顯示答案並跳下一題；每錯一次扣 1 分</div>
                 <div id="examDetail" class="exam-detail"></div>
                 <div id="lotterySection" class="lottery-section" hidden>
-                    <div class="lottery-title">🎁 98 分以上，獲得一次抽獎機會！</div>
+                    <div class="lottery-title">🎁 95 分以上，獲得一次抽獎機會！</div>
                     <div id="lotteryPrize" class="lottery-prize">❓</div>
                     <button id="lotteryBtn" class="lottery-btn">🎁 抽獎</button>
                 </div>
@@ -1664,7 +1664,7 @@
             speakText('Your score is ' + score, 0.9);
         }
 
-        // ===== 抽獎：≥90 分一次，10 個獎項轉盤動畫＋中文報獎 =====
+        // ===== 抽獎：≥95 分一次，10 個獎項轉盤動畫＋中文報獎 =====
         const LOTTERY_PRIZES = [
             { emoji: '🍦', text: '吃雪糕' },
             { emoji: '🍔', text: '吃麥當勞' },
@@ -1702,7 +1702,7 @@
         function resetLottery(score) {
             lotteryDrawn = false;
             if (lotteryTimer) { clearInterval(lotteryTimer); lotteryTimer = null; }
-            document.getElementById('lotterySection').hidden = !(score >= 98);
+            document.getElementById('lotterySection').hidden = !(score >= 95);
             const prize = document.getElementById('lotteryPrize');
             prize.textContent = '❓';
             prize.classList.remove('spinning');
