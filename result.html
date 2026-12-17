@@ -395,6 +395,13 @@
 
         .exam-blocked-toast[hidden] { display: none; }
 
+        /* 發音分組配色：音節組逐組高亮 */
+        .letter-span { transition: background 0.25s ease, transform 0.15s ease, box-shadow 0.15s ease; }
+        .letter-span.sounding {
+            transform: scale(1.12);
+            box-shadow: 0 0 18px rgba(255,255,255,0.9), 0 6px 14px rgba(0,0,0,0.25);
+        }
+
         /* 考試模式：錯滿次數後揭示的字母（粉紅，區別於自己拼對的藍） */
         .letter-span.revealed {
             color: #ff6b81;
@@ -1180,6 +1187,9 @@
         let isIframeVisible = true; // iframe 顯示狀態 - 默認自動打開
         const EN_PREF = ['en-US', 'en-GB', 'en-AU', 'en'];
         const ZH_PREF = ['zh-CN', 'zh-TW', 'zh-HK', 'zh']; // 中文內容用普通話聲音，明確選聲避免回落到英文
+        const WORD_RATE = 0.63; // 單詞讀音語速 = 原 0.9 的 70%
+        const CHUNK_COLORS = ['#e74c3c', '#f39c12', '#27ae60', '#8e44ad', '#16a085', '#2980b9', '#d35400', '#c2185b']; // 發音分組配色
+        let chunkTimers = [];   // 分組高亮計時器
         let ttsVoices = [];
         function refreshTTSVoices() {
             ttsVoices = speechSynthesis.getVoices() || [];
@@ -1270,8 +1280,8 @@
             fitContent();
             updateExamBadge();
 
-            // 一進來／切換單詞先讀音
-            speakText(currentItem, 0.9);
+            // 一進來／切換單詞先讀音（分組配色）
+            speakWordColored(currentItem);
             if (!pronouncedWords.includes(currentIndex)) {
                 pronouncedWords.push(currentIndex);
             }
@@ -1523,13 +1533,24 @@
         // ===== 考試模式：遮蓋提示詞、記錄錯誤、結束評分與煙花 =====
         function getExamMask(index, word) {
             if (!examMasks[index]) {
-                // 遮蓋規則：顯示 1 個、遮蓋 2 個循環（如 apple → a _ _ l _），返回與單詞等長的字元陣列
+                // 隨機遮蓋：隨機揭示約 1/3 字母（至少 1 個、且不全揭示），其餘隱藏；每次考試重新隨機
                 const chars = Array.from(word);
-                let li = -1;
-                examMasks[index] = chars.map(function(c) {
+                const letterIdx = [];
+                chars.forEach(function(c, i) { if (/[a-zA-Z]/.test(c)) letterIdx.push(i); });
+                const n = letterIdx.length;
+                let reveal = Math.max(1, Math.round(n / 3));
+                if (n > 1 && reveal >= n) reveal = n - 1;
+                // Fisher-Yates 洗牌選揭示位置
+                const pool = letterIdx.slice();
+                for (let i = pool.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    const t = pool[i]; pool[i] = pool[j]; pool[j] = t;
+                }
+                const revealSet = {};
+                pool.slice(0, reveal).forEach(function(i) { revealSet[i] = true; });
+                examMasks[index] = chars.map(function(c, i) {
                     if (!/[a-zA-Z]/.test(c)) return c;
-                    li++;
-                    return li % 3 === 0 ? c : '_';
+                    return revealSet[i] ? c : '_';
                 });
             }
             return examMasks[index];
@@ -1815,7 +1836,7 @@
         // 瀏覽器封鎖音效時的後備：第一次觸碰/點擊後補讀當前單詞
         document.addEventListener('pointerdown', function() {
             setTimeout(function() {
-                if (!ttsEverStarted && items.length) speakText(items[currentIndex], 0.9);
+                if (!ttsEverStarted && items.length) speakWordColored(items[currentIndex]);
             }, 120);
         }, { once: true, capture: true });
 
@@ -1836,7 +1857,84 @@
 
         // 朗讀當前單詞
         function speakCurrentWord() {
-            speakText(items[currentIndex], 0.9);
+            speakWordColored(items[currentIndex]);
+        }
+
+        // ===== 發音分組配色：單詞拆音節組（如 lamp → lam|p、apple → ap|ple），每組一種顏色並按順序高亮 =====
+        function syllableChunks(word) {
+            const w = word.toLowerCase().replace(/\s+/g, '');
+            const vowels = 'aeiouy';
+            const vg = [];
+            for (let i = 0; i < w.length; i++) {
+                if (vowels.indexOf(w[i]) >= 0) {
+                    let j = i;
+                    while (j + 1 < w.length && vowels.indexOf(w[j + 1]) >= 0) j++;
+                    vg.push([i, j]);
+                    i = j;
+                }
+            }
+            if (!vg.length) return [w];
+            const cuts = [];
+            for (let k = 0; k + 1 < vg.length; k++) {
+                const start = vg[k][1] + 1;
+                const cnt = vg[k + 1][0] - start;
+                cuts.push(cnt <= 0 ? start : start + 1); // 輔音群第一個留在前音節，其餘歸後音節
+            }
+            const chunks = [];
+            let prev = 0;
+            cuts.forEach(function(c) { chunks.push(w.slice(prev, c)); prev = c; });
+            chunks.push(w.slice(prev));
+            // 單音節詞：尾輔音獨立成一組（如 lamp → lam|p、school → schoo|l）
+            if (chunks.length === 1 && w.length >= 3) {
+                const lastCh = w[w.length - 1];
+                if (vowels.indexOf(lastCh) < 0) {
+                    chunks.length = 0;
+                    chunks.push(w.slice(0, -1), w.slice(-1));
+                }
+            }
+            return chunks.filter(function(c) { return c; });
+        }
+
+        function clearChunkColors() {
+            chunkTimers.forEach(function(id) { clearTimeout(id); });
+            chunkTimers = [];
+            document.querySelectorAll('#content .letter-span').forEach(function(s) {
+                s.style.background = '';
+                s.classList.remove('sounding');
+            });
+        }
+
+        // 朗讀單詞並按音節組配色＋逐組高亮（語速 WORD_RATE）
+        function speakWordColored(word) {
+            const u = speakText(word, WORD_RATE);
+            if (isChinese || !/^[a-zA-Z\s]+$/.test(word)) return u;
+            const chunks = syllableChunks(word);
+            const spans = Array.from(document.querySelectorAll('#content .letter-span'));
+            if (!spans.length) return u;
+            clearChunkColors();
+            let pos = 0;
+            const chunkSpans = [];
+            chunks.forEach(function(ch, ci) {
+                const group = [];
+                for (let k = 0; k < ch.length; k++) {
+                    const s = spans[pos + k];
+                    if (s) { s.style.background = CHUNK_COLORS[ci % CHUNK_COLORS.length]; group.push(s); }
+                }
+                pos += ch.length;
+                chunkSpans.push(group);
+            });
+            // 逐組高亮：時間與組長成正比
+            const perChar = 150 / WORD_RATE;
+            let t = 0;
+            chunkSpans.forEach(function(group) {
+                chunkTimers.push(setTimeout(function() {
+                    spans.forEach(function(s) { s.classList.remove('sounding'); });
+                    group.forEach(function(s) { s.classList.add('sounding'); });
+                }, t));
+                t += group.length * perChar;
+            });
+            chunkTimers.push(setTimeout(clearChunkColors, t + 400));
+            return u;
         }
 
         // 未全亮就按「下一個」：搖晃單詞卡提示
@@ -1923,7 +2021,7 @@
         // 返回按鈕已在上定義，此處移除重複監聽器
 
         document.getElementById('playAudio').addEventListener('click', function() {
-            speakText(items[currentIndex], 0.9);
+            speakWordColored(items[currentIndex]);
             
             // 將當前單詞加入已發音列表（如果還不在列表中）
             if (!pronouncedWords.includes(currentIndex)) {
@@ -1983,13 +2081,13 @@
                 }
             } else if (e.code === 'Space') {
                 e.preventDefault();
-                speakText(items[currentIndex], 0.9);
+                speakWordColored(items[currentIndex]);
                 // 將當前單詞加入已發音列表
                 if (!pronouncedWords.includes(currentIndex)) {
                     pronouncedWords.push(currentIndex);
                 }
             } else if (e.code === 'KeyP') {
-                speakText(items[currentIndex], 0.9);
+                speakWordColored(items[currentIndex]);
                 // 將當前單詞加入已發音列表
                 if (!pronouncedWords.includes(currentIndex)) {
                     pronouncedWords.push(currentIndex);
