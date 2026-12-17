@@ -1227,14 +1227,38 @@
                 try { sessionStorage.setItem(EXAM_PASSED_KEY, JSON.stringify(list)); } catch (e) {}
             }
         }
-        // 禁考提示：吐司 3.5 秒＋中文語音
+        // 同會話學習次數記錄：章節需練習進入滿 2 次才能考試
+        const STUDY_COUNT_KEY = 'studyCounts';
+        function getStudyCounts() {
+            try { return JSON.parse(sessionStorage.getItem(STUDY_COUNT_KEY) || '{}'); } catch (e) { return {}; }
+        }
+        function getStudyCount() {
+            return getStudyCounts()[currentTypeKey()] || 0;
+        }
+        function bumpStudyCount() {
+            const m = getStudyCounts();
+            const k = currentTypeKey();
+            m[k] = (m[k] || 0) + 1;
+            try { sessionStorage.setItem(STUDY_COUNT_KEY, JSON.stringify(m)); } catch (e) {}
+        }
+        const STUDY_REQUIRED = 2; // 考試門檻：同會話練習進入次數
+
+        // 提示吐司：3.5 秒＋中文語音
         let examBlockedTimer = null;
-        function showExamBlockedNotice() {
+        function showNotice(toastText, speakText) {
             const t = document.getElementById('examBlockedToast');
+            t.textContent = toastText;
             t.hidden = false;
             if (examBlockedTimer) clearTimeout(examBlockedTimer);
             examBlockedTimer = setTimeout(function() { t.hidden = true; }, 3500);
-            speakChinese('這個類型已經考過九十五分以上了，不能再考。換一個類型挑戰吧！');
+            speakChinese(speakText);
+        }
+        function showExamBlockedNotice() {
+            showNotice('🏆 這個類型本會話已考過 95 分以上，不能再考囉！換別的類型挑戰吧～', '這個類型已經考過九十五分以上了，不能再考。換一個類型挑戰吧！');
+        }
+        function showStudyNeededNotice(n) {
+            const left = Math.max(0, STUDY_REQUIRED - n);
+            showNotice('📚 本章節已學習 ' + n + '/' + STUDY_REQUIRED + ' 次，再學習 ' + left + ' 次才能考試！', '本章節已經學習' + n + '次，學習滿' + STUDY_REQUIRED + '次才可以考試。');
         }
 
         // 中文詞表不適用考試模式
@@ -1243,14 +1267,21 @@
             eb0.disabled = true;
             eb0.title = '考試模式（僅英文單詞）';
         }
-        // URL 直接進入考試模式（方便測試/分享）；須在首次渲染前生效
-        if (urlParams.get('exam') === '1' && !isChinese && !isTypeExamPassed()) {
+        // URL 直接進入考試模式（方便測試/分享）；須在首次渲染前生效；且需本會話已學習滿 2 次、未通過鎖
+        const wantExamFromUrl = urlParams.get('exam') === '1' && !isChinese;
+        if (wantExamFromUrl && !isTypeExamPassed() && getStudyCount() >= STUDY_REQUIRED) {
             examMode = true;
             document.getElementById('examMode').classList.add('exam-active');
         }
-        // URL 直接進考試但該類型本會話已通過：提示禁考
-        if (urlParams.get('exam') === '1' && !isChinese && isTypeExamPassed()) {
-            setTimeout(showExamBlockedNotice, 600);
+        // 練習進入計 1 次學習（同會話累計；考試進入不計）
+        const preStudyCount = getStudyCount();
+        if (!examMode) bumpStudyCount();
+        // URL 直接進考試但被攔截（學習不足或已通過）：提示原因
+        if (wantExamFromUrl && !examMode) {
+            setTimeout(function() {
+                if (isTypeExamPassed()) showExamBlockedNotice();
+                else showStudyNeededNotice(preStudyCount);
+            }, 600);
         }
 
         // 單詞按順序顯示，從第一個開始
@@ -1701,6 +1732,11 @@
 
         document.getElementById('examMode').addEventListener('click', function() {
             if (isChinese) return;
+            // 想開啟考試但本會話學習次數不足 2：攔截並提示進度
+            if (!examMode && getStudyCount() < STUDY_REQUIRED) {
+                showStudyNeededNotice(getStudyCount());
+                return;
+            }
             // 想開啟考試但該類型本會話已考過 ≥95：攔截並提示
             if (!examMode && isTypeExamPassed()) {
                 showExamBlockedNotice();
