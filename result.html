@@ -1241,7 +1241,9 @@
             m[k] = (m[k] || 0) + 1;
             try { sessionStorage.setItem(STUDY_COUNT_KEY, JSON.stringify(m)); } catch (e) {}
         }
-        const STUDY_REQUIRED = 2; // 考試門檻：同會話練習進入次數
+        const STUDY_REQUIRED = 3; // 考試門檻：同會話完成 3 輪學習（到最後一個單詞再滾回第一個算 1 輪）
+        let lapReachedLast = false; // 本輪是否已到過最後一個單詞
+        let lapTypeKey = null;      // 計輪所屬章節（切換章節時重置）
 
         // 提示吐司：3.5 秒＋中文語音
         let examBlockedTimer = null;
@@ -1258,7 +1260,7 @@
         }
         function showStudyNeededNotice(n) {
             const left = Math.max(0, STUDY_REQUIRED - n);
-            showNotice('📚 本章節已學習 ' + n + '/' + STUDY_REQUIRED + ' 次，再學習 ' + left + ' 次才能考試！', '本章節已經學習' + n + '次，學習滿' + STUDY_REQUIRED + '次才可以考試。');
+            showNotice('📚 本章節已學習 ' + n + '/' + STUDY_REQUIRED + ' 次（學到最後一個單詞再滾回第一個算 1 次），再學習 ' + left + ' 次才能考試！', '本章節已經學習' + n + '次，學習滿' + STUDY_REQUIRED + '次才可以考試。');
         }
 
         // 中文詞表不適用考試模式
@@ -1273,14 +1275,11 @@
             examMode = true;
             document.getElementById('examMode').classList.add('exam-active');
         }
-        // 練習進入計 1 次學習（同會話累計；考試進入不計）
-        const preStudyCount = getStudyCount();
-        if (!examMode) bumpStudyCount();
         // URL 直接進考試但被攔截（學習不足或已通過）：提示原因
         if (wantExamFromUrl && !examMode) {
             setTimeout(function() {
                 if (isTypeExamPassed()) showExamBlockedNotice();
-                else showStudyNeededNotice(preStudyCount);
+                else showStudyNeededNotice(getStudyCount());
             }, 600);
         }
 
@@ -1291,6 +1290,18 @@
             const currentItem = items[currentIndex];
             const contentDiv = document.getElementById('content');
             examLocked = false;
+
+            // 練習模式計輪：到最後一個單詞後滾回第一個 = 完成 1 輪學習（考試模式不計）
+            if (!examMode && items.length > 1) {
+                const tk = currentTypeKey();
+                if (tk !== lapTypeKey) { lapTypeKey = tk; lapReachedLast = false; }
+                if (currentIndex === items.length - 1) {
+                    lapReachedLast = true;
+                } else if (currentIndex === 0 && lapReachedLast) {
+                    lapReachedLast = false;
+                    bumpStudyCount();
+                }
+            }
             
             // 觸發重新渲染動畫
             contentDiv.style.animation = 'none';
